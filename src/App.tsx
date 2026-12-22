@@ -17,6 +17,7 @@ import SecretariaIA from './pages/SecretariaIA'
 import GastosIA from './pages/GastosIA'
 import Usuarios from './pages/Usuarios'
 import RegistroAtividades from './pages/RegistroAtividades'
+import Prospeccao from './pages/Prospeccao'
 import Administracao from './pages/Administracao'
 import RotaDeAdministrador from './components/RotaDeAdministrador'
 
@@ -30,6 +31,7 @@ export default function App() {
           <Route element={<Layout />}>
             <Route path="/" element={<Dashboard />} />
             <Route path="/crm" element={<CRM />} />
+            <Route path="/prospeccao" element={<Prospeccao />} />
             <Route path="/conversas" element={<Conversas />} />
             <Route path="/agenda" element={<Agenda />} />
             <Route path="/profissionais" element={<Profissionais />} />

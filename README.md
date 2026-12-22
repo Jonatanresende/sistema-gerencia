@@ -83,6 +83,16 @@ Quadro com as 9 etapas do funil e arrastar-e-soltar entre colunas.
   anda na tela sem precisar recarregar (via Supabase Realtime)
 - Cada card mostra há quanto tempo foi a última interação
 
+### 📍 Prospecção
+
+Busca estabelecimentos por atividade e região no Google Maps e acompanha a
+prospecção numa lista própria: referência interna, etapa, notas e próxima ação.
+O módulo guarda o `place_id` e os dados escritos pela equipe; nome e endereço
+retornados pelo Google aparecem durante a busca e não são copiados para o banco.
+Quando há interesse, a equipe informa nome e WhatsApp obtidos diretamente e
+cria o lead no CRM. Veja [`PROSPECCAO-MAPS.md`](PROSPECCAO-MAPS.md) para a
+configuração da Places API e as regras de uso.
+
 ### 📱 WhatsApp
 
 Os números de WhatsApp da empresa, **um cartão por número**, cadastrados pela
@@ -227,12 +237,12 @@ em vermelho quando a ação apaga, cancela ou desativa.
 | PDF | jsPDF + jsPDF-AutoTable |
 | Ícones | Lucide |
 | Força de senha | zxcvbn |
-| Servidor | Edge Function do Supabase (Deno) — `whatsapp/` |
+| Servidor | Edge Functions do Supabase (Deno) — `whatsapp/`, `prospeccao-maps/` |
 
 **A tela não tem servidor próprio:** o front conversa direto com o Supabase, e
-a segurança fica a cargo do **Row Level Security** do PostgreSQL. O que roda no
-servidor é uma Edge Function só — a Atendente de IA —, e ela não fica entre a
-tela e o banco.
+a segurança fica a cargo do **Row Level Security** do PostgreSQL. O front fala
+direto com o banco, exceto pela busca de prospecção: a função `prospeccao-maps`
+guarda a chave privada do Google e só atende usuários ativos.
 
 ---
 

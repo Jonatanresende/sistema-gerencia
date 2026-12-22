@@ -68,11 +68,23 @@ if (!ref) {
 const acao = process.argv[2]
 const comandos = {
   secrets: ['secrets', 'set', '--project-ref', ref, '--env-file', 'agente-ia/.env.agente.local'],
+  mapsSecrets: ['secrets', 'set', '--project-ref', ref, '--env-file', '.google-maps.local'],
   // `--no-verify-jwt` de propósito: quem chama o webhook é a ponte de WhatsApp,
   // que não tem sessão do Supabase. A autenticação é o WEBHOOK_SEGREDO,
   // conferido dentro da função. Publicar no padrão derruba o webhook com um
   // 401 que nem chega no nosso código.
   deploy: ['functions', 'deploy', 'whatsapp', '--project-ref', ref, '--no-verify-jwt'],
+  mapsDeploy: ['functions', 'deploy', 'prospeccao-maps', '--project-ref', ref],
+}
+
+if (acao === 'mapsSecrets') {
+  const arquivoMaps = join(raiz, '.google-maps.local')
+  if (!existsSync(arquivoMaps)) {
+    morrer('Falta .google-maps.local. Copie .google-maps.example e preencha GOOGLE_PLACES_API_KEY sem enviar a chave pelo chat.')
+  }
+  if (!ler(arquivoMaps).GOOGLE_PLACES_API_KEY) {
+    morrer('GOOGLE_PLACES_API_KEY está vazia em .google-maps.local.')
+  }
 }
 
 if (!comandos[acao]) {

@@ -26,7 +26,7 @@ Documentação completa do schema. Serve para quem baixar este sistema e precisa
 
 ### 1.1. Rodar as migrações
 
-Abra o **SQL Editor** no painel do Supabase e execute os **trinta e nove
+Abra o **SQL Editor** no painel do Supabase e execute os **quarenta e dois
 arquivos, nesta ordem** — cada um depende do anterior:
 
 1. `supabase/migrations/0001_schema_inicial.sql` — 6 tabelas, 1 view, 9 índices,
@@ -288,6 +288,11 @@ arquivos, nesta ordem** — cada um depende do anterior:
     `tags` e `lead_tags`: todos criam, põem e tiram; renomear e excluir, só o
     administrador. A cor é o sistema que escolhe. Entram no registro de
     atividades e no Realtime. Ver [4.27](#427-tags-e-lead_tags-migração-0041).
+42. `supabase/migrations/0042_prospeccao_maps.sql` — a lista de prospecção:
+    somente o `place_id` do Google, referência interna, etapa, responsável,
+    anotações e próxima ação. Nome e endereço são consultados ao vivo pela
+    Edge Function `prospeccao-maps`; a conversão para lead recebe nome e
+    WhatsApp digitados pela equipe. Ver [4.28](#428-prospeccoes_maps).
 
 A ordem importa: cada arquivo depende do anterior. Rodar fora de ordem falha.
 
@@ -2384,6 +2389,41 @@ com `lead_id`, então o "Apagar pessoa" tira o nome dela delas também
 > antes que a cascata leve as linhas. Um trigger BEFORE que devolve nulo
 > **cancela** a exclusão — por isso toda saída dele no DELETE devolve `old`.
 
+### 4.28. `prospeccoes_maps` (migração `0042`)
+
+Uma linha registra acompanhamento comercial de um lugar encontrado no Google
+Maps. A tabela **não guarda** nome, endereço, telefone, site, avaliação ou
+outro conteúdo da Places API; guarda apenas o identificador permitido `place_id`
+e informações próprias da equipe.
+
+| Coluna | Tipo | O que é |
+|---|---|---|
+| `id` | uuid | Identificador interno |
+| `place_id` | text | Identificador do Google; único por estabelecimento |
+| `referencia` | text | Rótulo interno digitado pela equipe, não preenchido pela API |
+| `status` | text | `nova`, `pesquisar`, `pronto_contato`, `contatado`, `negociacao`, `convertida` ou `sem_interesse` |
+| `anotacoes` | text | Notas da equipe, até 5.000 caracteres |
+| `proxima_acao` | timestamptz | Data e hora da próxima ação |
+| `lead_id` | uuid → `crm_clinica_dados` | Lead criado na conversão; nulo antes dela |
+| `criado_por` | uuid → `usuarios` | Quem adicionou |
+| `responsavel_id` | uuid → `usuarios` | Última pessoa que atualizou o acompanhamento |
+| `created_at`, `updated_at` | timestamptz | Criação e atualização |
+
+Todos os usuários ativos leem e mantêm a lista, por RLS. Triggers normalizam a
+referência, atualizam `updated_at` e registram as mudanças em `registro_atividades`
+(área "Prospecção"). A função `prospeccoes_maps_converter()` cria ou associa um
+lead usando nome e WhatsApp informados pela equipe; ela não recebe dados da
+Places API.
+
+`prospeccao-maps` consulta a Places API (New) no servidor, com chave guardada
+como secret `GOOGLE_PLACES_API_KEY`. Ela exige sessão e perfil ativo, retorna
+no máximo 20 resultados e pede somente `id`, nome, endereço e link do Maps. A
+tela mostra a atribuição "Google Maps" e o link direto para o resultado. Os
+dados de busca ficam apenas em memória durante a consulta e não são gravados.
+
+O funcionamento e a configuração da chave estão em
+[`PROSPECCAO-MAPS.md`](PROSPECCAO-MAPS.md).
+
 ---
 
 ## 5. Status do funil
@@ -3051,7 +3091,7 @@ Lista do que quebra este banco de formas não óbvias:
 Depois de rodar a migração, confira se está tudo de pé:
 
 ```sql
--- Objetos criados (esperado: 16 tabelas + 5 views)
+-- Objetos criados (esperado: 20 tabelas + 5 views)
 select table_name, table_type from information_schema.tables
 where table_schema = 'public' order by table_name;
 
@@ -3060,7 +3100,7 @@ select relname from pg_class c
 join pg_namespace n on n.oid = c.relnamespace
 where n.nspname = 'public' and c.relkind = 'r' and not c.relrowsecurity;
 
--- Políticas (esperado: 44 — 34 em public + 10 em storage)
+-- Políticas (esperado: 59 — 49 em public + 10 em storage)
 --
 -- ⚠️ ESTE É O ÚNICO LUGAR DA DOCUMENTAÇÃO ONDE ESTE NÚMERO É ESCRITO.
 --    Ele já esteve em cinco documentos, com três valores diferentes, e
@@ -3073,6 +3113,7 @@ where n.nspname = 'public' and c.relkind = 'r' and not c.relrowsecurity;
 --    (A `0038` trocou as 11 `*_all` por 28 separadas por ação: +17. Em
 --     storage, trocou as 3 `logos_team_*` pelas 3 `logos_admin_*`: 0.)
 --    (A `0039` acrescentou a de leitura de `registro_atividades`.)
+--    (A `0042` acrescentou 4 políticas em `prospeccoes_maps`.)
 select schemaname, count(*) from pg_policies
 where schemaname in ('public','storage') group by schemaname;
 

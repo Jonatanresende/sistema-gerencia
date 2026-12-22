@@ -48,6 +48,7 @@ export const AREAS: { id: string; rotulo: string }[] = [
   { id: 'atendente_ia', rotulo: 'Atendente de IA' },
   { id: 'whatsapp', rotulo: 'WhatsApp' },
   { id: 'tags', rotulo: 'Tags' },
+  { id: 'prospeccao', rotulo: 'Prospecção' },
   { id: 'respostas_rapidas', rotulo: 'Respostas rápidas' },
   { id: 'usuarios', rotulo: 'Usuários' },
   { id: 'acesso', rotulo: 'Entradas no sistema' },
@@ -89,6 +90,8 @@ const ROTULOS: Record<string, string> = {
   atalho: 'Atalho', texto: 'Texto',
   // Tags
   pessoas_com_a_tag: 'Pessoas com a tag',
+  place_id: 'Identificador do Maps',
+  proxima_acao: 'Próxima ação',
   // Usuários e acesso
   email: 'E-mail', funcao: 'Função', aparelho: 'Aparelho', ip: 'IP',
 }
@@ -125,8 +128,14 @@ export function formatarValor(campo: string, valor: unknown): string {
   const texto = String(valor)
 
   switch (campo) {
-    case 'status':
-      return ROTULO_LEAD[texto as LeadStatus] ?? ROTULO_CONSULTA[texto as ConsultaStatus] ?? texto
+    case 'status': {
+      const etapaProspeccao: Record<string, string> = {
+        nova: 'Nova', pesquisar: 'Pesquisar', pronto_contato: 'Pronta para contato',
+        contatado: 'Contatada', negociacao: 'Em negociação', convertida: 'Convertida para CRM',
+        sem_interesse: 'Sem interesse',
+      }
+      return ROTULO_LEAD[texto as LeadStatus] ?? ROTULO_CONSULTA[texto as ConsultaStatus] ?? etapaProspeccao[texto] ?? texto
+    }
     case 'whatsapp_lead':
       return formatarParaExibicao(texto)
     case 'data_consulta':

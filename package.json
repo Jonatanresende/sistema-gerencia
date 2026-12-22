@@ -17,7 +17,9 @@
     "followup:estado": "node scripts/followup.mjs estado",
     "prompt": "node agente-ia/gerar-prompt.mjs",
     "agente:deploy": "npm run prompt && node agente-ia/publicar.mjs deploy",
-    "agente:secrets": "node agente-ia/publicar.mjs secrets"
+    "agente:secrets": "node agente-ia/publicar.mjs secrets",
+    "maps:secrets": "node agente-ia/publicar.mjs mapsSecrets",
+    "maps:deploy": "node agente-ia/publicar.mjs mapsDeploy"
   },
   "dependencies": {
     "@dnd-kit/core": "^6.3.1",

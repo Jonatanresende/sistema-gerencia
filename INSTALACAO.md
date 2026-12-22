@@ -387,7 +387,7 @@ No fim, me diga o que deu certo e o que ainda falta eu fazer.
 
 | Passo | O que é | Como saber que deu certo |
 |---|---|---|
-| **As 39 migrações** | Criam tabelas, índices, regras de segurança, as funções da agenda, as duas funções de usuário (administrador e atendente) e o registro de atividades. O catálogo de serviços nasce **vazio** | 16 tabelas + 5 views, 32 índices, 44 políticas, 60 funções, 24 triggers — e as duas consultas de segurança da seção 10 voltam **vazias** (se voltar alguma linha, a chave pública do navegador alcança dado da empresa) |
+| **As migrações** | Criam tabelas, índices, regras de segurança, as funções da agenda, as duas funções de usuário (administrador e atendente), o registro de atividades e a lista de prospecção. O catálogo de serviços nasce **vazio** | Confira as duas consultas de segurança da seção 10; ambas devem voltar **vazias** (se voltar alguma linha, a chave pública do navegador alcança dado da empresa) |
 | **Os secrets** | Sobem o segredo do webhook para o servidor | `npm run agente:secrets` termina sem erro |
 | **A função** | `whatsapp` (a Letícia) | Publicada no painel do Supabase |
 | **O follow-up** | Agenda o relógio que, a cada minuto, procura quem parou de responder | `npm run followup:ligar` termina com "O follow-up está no ar" |

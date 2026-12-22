@@ -18,6 +18,7 @@ import {
   Menu,
   X,
   ShieldCheck,
+  MapPinned,
 } from 'lucide-react'
 import { supabase } from '../lib/supabase'
 import { useFuncao, esquecerFuncao, nomeDaFuncao } from '../lib/permissoes'
@@ -46,6 +47,7 @@ const MENU_USUARIO = [
 const NAV_ITEMS = [
   { to: '/', label: 'Dashboard', icon: LayoutDashboard, end: true },
   { to: '/crm', label: 'CRM', icon: KanbanSquare },
+  { to: '/prospeccao', label: 'Prospecção', icon: MapPinned },
   { to: '/conversas', label: 'Conversas', icon: MessagesSquare },
   { to: '/agenda', label: 'Agenda', icon: CalendarDays },
   { to: '/leads', label: 'Leads', icon: Users, end: true },

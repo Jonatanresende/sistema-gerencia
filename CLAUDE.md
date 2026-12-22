@@ -29,7 +29,7 @@ Nesse caso:
    `.env` e o `.supabase-token.local`; o terceiro nasce preenchido pelo
    `npm run instalar:segredo`, que gera o segredo do webhook sem mostrar — e
    conferir com `npm run instalar:conferir` (2); e a parte 3 inteira — **todas** as
-   migrações de `supabase/migrations/` (hoje, 39), a Edge Function, o
+   migrações de `supabase/migrations/` (hoje, 42), as Edge Functions, o
    follow-up ligado com `npm run followup:ligar`, o acesso dela com
    `npm run instalar:usuario` — que também desliga o cadastro público e liga
    a regra de senha de 16; ela é o **primeiro usuário, e por isso a
@@ -157,9 +157,11 @@ E os do Agente de IA (ver [`agente-ia/README.md`](agente-ia/README.md)):
 npm run prompt          # confere o contrato; agente-ia/prompt.md e descritor-de-fotos.md → _shared/prompt-oficial.ts
 npm run agente:secrets       # sobe o WEBHOOK_SEGREDO (e as chaves de IA de reserva) de agente-ia/.env.agente.local
 npm run agente:deploy        # regera o prompt e publica a função whatsapp
+npm run maps:secrets         # sobe GOOGLE_PLACES_API_KEY de .google-maps.local
+npm run maps:deploy          # publica a função autenticada prospeccao-maps
 ```
 
-> **Os dois últimos passam por [`agente-ia/publicar.mjs`](agente-ia/publicar.mjs)**,
+> **Os comandos de publicação e secrets passam por [`agente-ia/publicar.mjs`](agente-ia/publicar.mjs)**,
 > que lê o `SUPABASE_PROJECT_REF` e o `SUPABASE_ACCESS_TOKEN` de
 > `.supabase-token.local` e chama o CLI. O ref já esteve escrito dentro do
 > `package.json` — que é versionado: quem clonasse o repositório mandava
@@ -217,10 +219,10 @@ de tocar em qualquer coisa relacionada a dados — schema, RLS, Storage,
 integração com o agente e armadilhas conhecidas estão todos lá.
 
 As migrações executáveis ficam em [`supabase/migrations/`](supabase/migrations/),
-e a única Edge Function, a do Agente de IA, em
-[`supabase/functions/whatsapp/`](supabase/functions/whatsapp/).
+e as Edge Functions ficam em `supabase/functions/`: `whatsapp/` atende o
+WhatsApp, e `prospeccao-maps/` consulta a Places API com sessão de usuário.
 
-A migração é aplicada em **trinta e nove arquivos, nesta ordem**:
+A migração é aplicada em **quarenta e dois arquivos, nesta ordem**:
 `0001_schema_inicial.sql`, `0002_agenda_profissionais.sql` (agenda e
 profissionais), `0003_whatsapp_unico.sql` (WhatsApp normalizado e único),
 `0004_api_agente.sql` (as funções `agenda_*` do agendamento; os tokens que
@@ -295,7 +297,10 @@ Conversas: uma lista para a equipe toda; editar só quem criou, excluir quem
 criou ou o administrador — ver a seção 4.26 do `DATABASE.md`) e
 `0041_tags.sql` (as tags da equipe, na pessoa: todos criam, põem e tiram;
 renomear e excluir, só o administrador; a cor é o sistema que escolhe — ver a
-seção 4.27 do `DATABASE.md`).
+seção 4.27 do `DATABASE.md`) e `0042_prospeccao_maps.sql` (a prospecção pelo
+Google Maps, guardando `place_id` e acompanhamento da equipe, sem copiar dados
+de estabelecimentos — ver a seção 4.28 do `DATABASE.md` e
+[`PROSPECCAO-MAPS.md`](PROSPECCAO-MAPS.md)).
 
 > **O conteúdo de nicho não mora nas migrações.** Da `0001` à `0024` elas
 > cadastram o catálogo e o nome da clínica odontológica onde o sistema nasceu;
