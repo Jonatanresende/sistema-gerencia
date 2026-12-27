@@ -26,7 +26,7 @@ Documentação completa do schema. Serve para quem baixar este sistema e precisa
 
 ### 1.1. Rodar as migrações
 
-Abra o **SQL Editor** no painel do Supabase e execute os **quarenta e dois
+Abra o **SQL Editor** no painel do Supabase e execute os **quarenta e três
 arquivos, nesta ordem** — cada um depende do anterior:
 
 1. `supabase/migrations/0001_schema_inicial.sql` — 6 tabelas, 1 view, 9 índices,
@@ -293,6 +293,10 @@ arquivos, nesta ordem** — cada um depende do anterior:
     anotações e próxima ação. Nome e endereço são consultados ao vivo pela
     Edge Function `prospeccao-maps`; a conversão para lead recebe nome e
     WhatsApp digitados pela equipe. Ver [4.28](#428-prospeccoes_maps).
+43. `supabase/migrations/0043_prospeccao_cnpj.sql` — prospects importados dos
+    dados abertos do CNPJ, a tabela de histórico futuro `prospeccao_envios` e
+    a configuração inicial desligada `prospeccao_config`. Nenhum envio é
+    agendado por esta migração. Ver [4.29](#429-prospects--prospeccao_envios--prospeccao_config).
 
 A ordem importa: cada arquivo depende do anterior. Rodar fora de ordem falha.
 
@@ -2424,6 +2428,32 @@ dados de busca ficam apenas em memória durante a consulta e não são gravados.
 O funcionamento e a configuração da chave estão em
 [`PROSPECCAO-MAPS.md`](PROSPECCAO-MAPS.md).
 
+### 4.29. `prospects`, `prospeccao_envios` e `prospeccao_config` (migração `0043`)
+
+`prospects` guarda empresas elegíveis dos dados abertos da Receita Federal. O
+CNPJ é texto de 14 posições e único, incluindo suporte a letras no identificador.
+O importador registra nome fantasia (ou o CNPJ quando o nome está vazio), CNAE
+principal e secundários, UF, código e nome municipal da Receita, e-mail, origem
+e referência mensal do arquivo. A referência tem
+formato `AAAA-MM`. Estes dados podem estar desatualizados; e-mail presente não
+é confirmação de validade nem autorização para contato.
+
+O importador em `scripts/importar-cnpj.mjs` lê Estabelecimentos em fluxo e
+filtra situação ativa, CNAE, UF e município. Usa `Municipios` para resolver o
+código municipal da Receita (não o IBGE). A execução padrão é somente prévia;
+a gravação exige `--gravar` e configuração local em `.cnpj-import.local`, que
+deve conter `SUPABASE_URL` e `SUPABASE_SERVICE_ROLE_KEY`. O arquivo é ignorado
+pelo Git. O script faz upsert por CNPJ e não envia colunas de status,
+`nao_contatar`, responsável ou anotações, preservando decisões da equipe ao
+reimportar. Os comandos e a configuração local estão em
+[`IMPORTAR-CNPJ.md`](IMPORTAR-CNPJ.md).
+
+Todos os usuários ativos leem e mantêm `prospects` por RLS. `prospeccao_envios`
+reserva a chave única `(prospect_id, etapa)` para a futura automação e só o
+administrador acessa pela sessão do produto. `prospeccao_config` tem uma única
+linha e nasce com `ligado = false` e `modo_teste = true`, também acessível só
+ao administrador. Esta migração não cria cron nem envia mensagens.
+
 ---
 
 ## 5. Status do funil
@@ -3091,7 +3121,7 @@ Lista do que quebra este banco de formas não óbvias:
 Depois de rodar a migração, confira se está tudo de pé:
 
 ```sql
--- Objetos criados (esperado: 20 tabelas + 5 views)
+-- Objetos criados (esperado: 23 tabelas + 5 views)
 select table_name, table_type from information_schema.tables
 where table_schema = 'public' order by table_name;
 
@@ -3100,7 +3130,7 @@ select relname from pg_class c
 join pg_namespace n on n.oid = c.relnamespace
 where n.nspname = 'public' and c.relkind = 'r' and not c.relrowsecurity;
 
--- Políticas (esperado: 59 — 49 em public + 10 em storage)
+-- Políticas (esperado: 65 — 55 em public + 10 em storage)
 --
 -- ⚠️ ESTE É O ÚNICO LUGAR DA DOCUMENTAÇÃO ONDE ESTE NÚMERO É ESCRITO.
 --    Ele já esteve em cinco documentos, com três valores diferentes, e
@@ -3114,6 +3144,7 @@ where n.nspname = 'public' and c.relkind = 'r' and not c.relrowsecurity;
 --     storage, trocou as 3 `logos_team_*` pelas 3 `logos_admin_*`: 0.)
 --    (A `0039` acrescentou a de leitura de `registro_atividades`.)
 --    (A `0042` acrescentou 4 políticas em `prospeccoes_maps`.)
+--    (A `0043` acrescentou 6 políticas em prospects, prospeccao_envios e prospeccao_config.)
 select schemaname, count(*) from pg_policies
 where schemaname in ('public','storage') group by schemaname;
 

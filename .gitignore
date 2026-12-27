@@ -30,3 +30,7 @@ dist-ssr
 
 # CLI do Supabase (lixo de execucao)
 supabase/.temp
+
+# Dados brutos da Receita Federal, regeneráveis a partir do ZIP local
+2026-12.zip
+dados-cnpj/

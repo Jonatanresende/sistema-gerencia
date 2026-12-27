@@ -29,7 +29,7 @@ Nesse caso:
    `.env` e o `.supabase-token.local`; o terceiro nasce preenchido pelo
    `npm run instalar:segredo`, que gera o segredo do webhook sem mostrar — e
    conferir com `npm run instalar:conferir` (2); e a parte 3 inteira — **todas** as
-   migrações de `supabase/migrations/` (hoje, 42), as Edge Functions, o
+   migrações de `supabase/migrations/` (hoje, 43), as Edge Functions, o
    follow-up ligado com `npm run followup:ligar`, o acesso dela com
    `npm run instalar:usuario` — que também desliga o cadastro público e liga
    a regra de senha de 16; ela é o **primeiro usuário, e por isso a
@@ -222,7 +222,7 @@ As migrações executáveis ficam em [`supabase/migrations/`](supabase/migration
 e as Edge Functions ficam em `supabase/functions/`: `whatsapp/` atende o
 WhatsApp, e `prospeccao-maps/` consulta a Places API com sessão de usuário.
 
-A migração é aplicada em **quarenta e dois arquivos, nesta ordem**:
+A migração é aplicada em **quarenta e três arquivos, nesta ordem**:
 `0001_schema_inicial.sql`, `0002_agenda_profissionais.sql` (agenda e
 profissionais), `0003_whatsapp_unico.sql` (WhatsApp normalizado e único),
 `0004_api_agente.sql` (as funções `agenda_*` do agendamento; os tokens que
@@ -301,6 +301,13 @@ seção 4.27 do `DATABASE.md`) e `0042_prospeccao_maps.sql` (a prospecção pelo
 Google Maps, guardando `place_id` e acompanhamento da equipe, sem copiar dados
 de estabelecimentos — ver a seção 4.28 do `DATABASE.md` e
 [`PROSPECCAO-MAPS.md`](PROSPECCAO-MAPS.md)).
+
+`0043_prospeccao_cnpj.sql` cria as tabelas de prospects importados dos dados
+abertos da Receita e de configuração/histórico futuro; o importador fica em
+`scripts/importar-cnpj.mjs`. Os arquivos grandes são processados em fluxo na
+máquina local, nunca em Edge Function. A chave `service_role` vive apenas em
+`.cnpj-import.local`, ignorado pelo Git, e não pode usar prefixo `VITE_`.
+Passos e argumentos estão em [`IMPORTAR-CNPJ.md`](IMPORTAR-CNPJ.md).
 
 > **O conteúdo de nicho não mora nas migrações.** Da `0001` à `0024` elas
 > cadastram o catálogo e o nome da clínica odontológica onde o sistema nasceu;

@@ -1,0 +1,4 @@
+# Copie para .cnpj-import.local e preencha na sua máquina.
+# Não use a chave anon nem uma variável VITE_ neste importador.
+SUPABASE_URL=https://seu-projeto.supabase.co
+SUPABASE_SERVICE_ROLE_KEY=
