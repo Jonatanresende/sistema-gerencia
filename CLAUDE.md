@@ -222,7 +222,7 @@ As migrações executáveis ficam em [`supabase/migrations/`](supabase/migration
 e as Edge Functions ficam em `supabase/functions/`: `whatsapp/` atende o
 WhatsApp, e `prospeccao-maps/` consulta a Places API com sessão de usuário.
 
-A migração é aplicada em **quarenta e três arquivos, nesta ordem**:
+A migração é aplicada em **quarenta e quatro arquivos, nesta ordem**:
 `0001_schema_inicial.sql`, `0002_agenda_profissionais.sql` (agenda e
 profissionais), `0003_whatsapp_unico.sql` (WhatsApp normalizado e único),
 `0004_api_agente.sql` (as funções `agenda_*` do agendamento; os tokens que
@@ -308,6 +308,11 @@ abertos da Receita e de configuração/histórico futuro; o importador fica em
 máquina local, nunca em Edge Function. A chave `service_role` vive apenas em
 `.cnpj-import.local`, ignorado pelo Git, e não pode usar prefixo `VITE_`.
 Passos e argumentos estão em [`IMPORTAR-CNPJ.md`](IMPORTAR-CNPJ.md).
+
+`0044_multiplas_faixas_horario.sql` permite mais de uma faixa de atendimento
+por dia na empresa e em cada profissional — por exemplo, manhã e tarde —,
+atualiza `jornada_texto()` e acrescenta funções transacionais para salvar as
+grades sem sobreposição.
 
 > **O conteúdo de nicho não mora nas migrações.** Da `0001` à `0024` elas
 > cadastram o catálogo e o nome da clínica odontológica onde o sistema nasceu;

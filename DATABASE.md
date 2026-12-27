@@ -26,7 +26,7 @@ Documentação completa do schema. Serve para quem baixar este sistema e precisa
 
 ### 1.1. Rodar as migrações
 
-Abra o **SQL Editor** no painel do Supabase e execute os **quarenta e três
+Abra o **SQL Editor** no painel do Supabase e execute os **quarenta e quatro
 arquivos, nesta ordem** — cada um depende do anterior:
 
 1. `supabase/migrations/0001_schema_inicial.sql` — 6 tabelas, 1 view, 9 índices,
@@ -297,6 +297,9 @@ arquivos, nesta ordem** — cada um depende do anterior:
     dados abertos do CNPJ, a tabela de histórico futuro `prospeccao_envios` e
     a configuração inicial desligada `prospeccao_config`. Nenhum envio é
     agendado por esta migração. Ver [4.29](#429-prospects--prospeccao_envios--prospeccao_config).
+44. `supabase/migrations/0044_multiplas_faixas_horario.sql` — permite mais de
+    uma faixa por dia na empresa e em cada profissional, atualiza a frase que
+    o agente lê e salva as grades por funções transacionais.
 
 A ordem importa: cada arquivo depende do anterior. Rodar fora de ordem falha.
 
@@ -409,7 +412,7 @@ erDiagram
 | `crm_clinica` | **view** | O que a aplicação lê e escreve (ver seção 3) |
 | `consultas` | tabela | Agendamentos — lead + profissional + horário |
 | `profissionais` | tabela | Quem atende. **A agenda de cada um são os agendamentos dele** |
-| `profissional_horarios` | tabela | Jornada, 1 linha por dia da semana |
+| `profissional_horarios` | tabela | Jornada, uma linha por faixa de atendimento |
 | `profissional_bloqueios` | tabela | Férias, feriado, almoço |
 | `profissional_servicos` | tabela | Os serviços que cada profissional faz. **Sem linha = faz todos** (ver 4.7.1) |
 | `usuarios` | tabela | Perfil da equipe, espelha `auth.users` |
@@ -424,7 +427,7 @@ erDiagram
 | `procedimentos_clinica_agente` | **view** | Os serviços ativos, um por linha, para o Agente de IA (ver 4.13) |
 | `profissionais_clinica_agente` | **view** | Os profissionais ativos, a jornada e — de quem tem lista — os serviços que fazem, um por linha, para o Agente de IA (ver 4.14) |
 | `conversas_lista` | **view** | Uma linha por conversa do WhatsApp, para a tela Conversas (ver 4.18) |
-| `horario_comercial` | tabela | Grade de atendimento, 1 linha por dia |
+| `horario_comercial` | tabela | Grade de atendimento, uma linha por faixa |
 | `servicos_clinica` | tabela | Catálogo de serviços |
 
 > **Não existe tabela `agendas`, e isso é proposital.** A agenda de um
@@ -918,7 +921,8 @@ Sem ele, um duplo clique no upload de logo criaria uma segunda linha e o
 
 ### 4.5. `horario_comercial`
 
-Grade de atendimento — **uma linha por dia da semana**.
+Grade de atendimento — **uma linha por faixa e dia da semana**. Um dia pode
+ter mais de uma faixa, como 10:00–12:00 e 14:00–16:00.
 
 **Usada em:** `Configuracoes.tsx` (edição) e `jornada_texto(null)` (4.15), que
 monta a linha `Atendimento:` da view `informacoes_clinica_agente` (4.12) — a
@@ -931,7 +935,7 @@ frase que a Letícia fala.
 | Coluna | Tipo | Nulo | Default | Observação |
 |---|---|:---:|---|---|
 | `id` | `uuid` | não | `gen_random_uuid()` | PK |
-| `dia_semana` | `smallint` | não | — | **UNIQUE**, `CHECK (0..6)` |
+| `dia_semana` | `smallint` | não | — | `CHECK (0..6)` |
 | `hora_inicio` | `time` | não | — | Sem fuso |
 | `hora_fim` | `time` | não | — | |
 | `ativo` | `boolean` | não | `true` | Dia fechado = `false` |
@@ -939,8 +943,9 @@ frase que a Letícia fala.
 > **`dia_semana`: 0 = domingo … 6 = sábado.** Segue o `getDay()` do JavaScript,
 > porque o código compara os dois valores diretamente.
 
-O `UNIQUE (dia_semana)` importa: a interface localiza o dia com um `find()`, e
-linhas duplicadas fariam todas menos a primeira serem ignoradas em silêncio.
+`horario_comercial_salvar()` substitui todas as faixas do dia numa transação e
+recusa intervalos vazios, invertidos ou sobrepostos. A interface agrupa as
+linhas por dia.
 
 ---
 
@@ -1170,8 +1175,8 @@ decidir pela empresa.
 
 ### 4.8. `profissional_horarios`
 
-Jornada de trabalho — **uma linha por dia da semana, por profissional**. Mesma
-modelagem de `horario_comercial`, porque cada profissional tem horário diferente.
+Jornada de trabalho — **uma linha por faixa e dia da semana, por profissional**.
+Mesma modelagem de `horario_comercial`, porque cada profissional tem horário diferente.
 
 **Usada em:** `Profissionais.tsx` (edição), `Agenda.tsx` (sombreado fora do
 expediente), `NovoAgendamentoModal.tsx` (aviso de encaixe)
@@ -1185,10 +1190,9 @@ expediente), `NovoAgendamentoModal.tsx` (aviso de encaixe)
 | `hora_fim` | `time` | não | — | `CHECK (hora_fim > hora_inicio)` |
 | `ativo` | `boolean` | não | `true` | Dia sem atendimento = `false` |
 
-**UNIQUE `(profissional_id, dia_semana)`** — a interface acha o dia com um
-`find()`, e linhas duplicadas fariam todas menos a primeira sumirem em silêncio.
-Aqui é pior que em `horario_comercial`: a API de disponibilidade leria só a
-primeira e ofereceria horário errado ao cliente.
+`profissional_jornada_salvar()` substitui a jornada inteira numa transação e
+recusa faixas vazias, invertidas ou sobrepostas. As funções de disponibilidade
+consideram cada faixa; a interface agrupa as linhas por dia.
 
 **Índice:** `profissional_horarios_prof_idx` em `(profissional_id)`.
 

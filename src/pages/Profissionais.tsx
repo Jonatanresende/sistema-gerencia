@@ -35,15 +35,18 @@ interface ServicoResumo {
 
 const JORNADA_PADRAO = Array.from({ length: 7 }, (_, dia) => ({
   dia_semana: dia,
-  hora_inicio: '08:00',
-  hora_fim: '18:00',
+  faixas: [{ hora_inicio: '08:00', hora_fim: '18:00' }],
   ativo: dia >= 1 && dia <= 5,
 }))
 
-interface LinhaJornada {
-  dia_semana: number
+interface FaixaJornada {
   hora_inicio: string
   hora_fim: string
+}
+
+interface LinhaJornada {
+  dia_semana: number
+  faixas: FaixaJornada[]
   ativo: boolean
 }
 
@@ -79,7 +82,7 @@ function resumoJornada(jornada: LinhaJornada[]): string {
   const ativos = jornada.filter((j) => j.ativo)
   if (ativos.length === 0) return 'Sem dias de atendimento'
   const dias = ativos.map((j) => NOMES_DIAS[j.dia_semana].slice(0, 3)).join(', ')
-  const faixas = [...new Set(ativos.map((j) => `${j.hora_inicio.slice(0, 5)}–${j.hora_fim.slice(0, 5)}`))]
+  const faixas = [...new Set(ativos.map((j) => j.faixas.map((f) => `${f.hora_inicio.slice(0, 5)}–${f.hora_fim.slice(0, 5)}`).join(' e ')))]
   return `${dias} • ${faixas.length === 1 ? faixas[0] : 'horários variados'}`
 }
 
@@ -105,8 +108,26 @@ function ModalProfissional({
   const [salvando, setSalvando] = useState(false)
   const [erro, setErro] = useState('')
 
-  const atualizarDia = (dia: number, campo: keyof LinhaJornada, valor: string | boolean) =>
+  const atualizarDia = <K extends keyof LinhaJornada>(dia: number, campo: K, valor: LinhaJornada[K]) =>
     setJornada((prev) => prev.map((j) => (j.dia_semana === dia ? { ...j, [campo]: valor } : j)))
+
+  const atualizarFaixa = (dia: number, indice: number, campo: keyof FaixaJornada, valor: string) =>
+    setJornada((prev) => prev.map((j) => j.dia_semana === dia
+      ? { ...j, faixas: j.faixas.map((f, i) => i === indice ? { ...f, [campo]: valor } : f) }
+      : j))
+
+  const alternarDia = (linha: LinhaJornada) => {
+    const ativo = !linha.ativo
+    atualizarDia(linha.dia_semana, 'ativo', ativo)
+    if (ativo && linha.faixas.length === 0) {
+      atualizarDia(linha.dia_semana, 'faixas', [{ hora_inicio: '', hora_fim: '' }])
+    }
+  }
+
+  const adicionarFaixa = (linha: LinhaJornada) => {
+    atualizarDia(linha.dia_semana, 'ativo', true)
+    atualizarDia(linha.dia_semana, 'faixas', [...linha.faixas, { hora_inicio: '', hora_fim: '' }])
+  }
 
   const alternarServico = (id: string) =>
     setServicos((prev) => (prev.includes(id) ? prev.filter((s) => s !== id) : [...prev, id]))
@@ -138,8 +159,11 @@ function ModalProfissional({
 
   const handleSalvar = async () => {
     if (!nome.trim()) { setErro('O nome é obrigatório.'); return }
-    const invalido = jornada.find((j) => j.ativo && j.hora_fim <= j.hora_inicio)
-    if (invalido) { setErro(`Em ${NOMES_DIAS[invalido.dia_semana]}, o fim do expediente precisa ser depois do início.`); return }
+    const invalido = jornada.find((j) => j.ativo && (
+      !j.faixas.length || j.faixas.some((f) => !f.hora_inicio || !f.hora_fim || f.hora_fim <= f.hora_inicio)
+      || [...j.faixas].sort((a, b) => a.hora_inicio.localeCompare(b.hora_inicio)).some((f, i, faixas) => i > 0 && f.hora_inicio < faixas[i - 1].hora_fim)
+    ))
+    if (invalido) { setErro(`Confira os horários de ${NOMES_DIAS[invalido.dia_semana]}: faixas completas, fim depois do início e sem sobreposição.`); return }
 
     setSalvando(true); setErro('')
 
@@ -149,13 +173,12 @@ function ModalProfissional({
         .eq('id', edicao.profissional.id)
       if (erroProf) { setSalvando(false); setErro('Erro ao salvar o profissional. Tente novamente.'); return }
 
-      // upsert pela chave (profissional_id, dia_semana): a jornada pode ter sido
-      // criada antes com dias que agora mudaram de horário.
-      const { error: erroJornada } = await supabase.from('profissional_horarios')
-        .upsert(
-          jornada.map((j) => ({ ...j, profissional_id: edicao.profissional.id })),
-          { onConflict: 'profissional_id,dia_semana' },
-        )
+      const { error: erroJornada } = await supabase.rpc('profissional_jornada_salvar', {
+        p_profissional_id: edicao.profissional.id,
+        p_jornada: jornada.flatMap((j) => j.faixas.map((f) => ({
+          dia_semana: j.dia_semana, hora_inicio: f.hora_inicio, hora_fim: f.hora_fim, ativo: j.ativo,
+        }))),
+      })
       if (erroJornada) { setSalvando(false); setErro('O profissional foi salvo, mas houve erro ao salvar a jornada.'); return }
 
       if (!(await salvarServicos(edicao.profissional.id, edicao.servicos))) {
@@ -180,8 +203,12 @@ function ModalProfissional({
     if (erroProf || !data) { setSalvando(false); setErro('Erro ao cadastrar o profissional. Tente novamente.'); return }
 
     const novo = data as Profissional
-    const { error: erroJornada } = await supabase.from('profissional_horarios')
-      .insert(jornada.map((j) => ({ ...j, profissional_id: novo.id })))
+    const { error: erroJornada } = await supabase.rpc('profissional_jornada_salvar', {
+      p_profissional_id: novo.id,
+      p_jornada: jornada.flatMap((j) => j.faixas.map((f) => ({
+        dia_semana: j.dia_semana, hora_inicio: f.hora_inicio, hora_fim: f.hora_fim, ativo: j.ativo,
+      }))),
+    })
 
     if (erroJornada) {
       // Desfaz: profissional sem jornada apareceria na agenda como quem nunca
@@ -267,10 +294,6 @@ function ModalProfissional({
           <div style={{ fontSize: 12, color: '#6B818C', marginBottom: 10 }}>
             Fora dessas faixas, a agenda avisa antes de marcar — e a API do Agente de IA não oferece o horário.
           </div>
-          {/* No celular cada dia vira um bloco de duas linhas — o dia em cima,
-              os dois horários embaixo dividindo a largura. Em uma linha só,
-              com a fonte de 16px dos campos no celular, os horários quebravam
-              para baixo cada dia de um jeito. */}
           <div style={{ border: '1px solid #DCE6EA', borderRadius: 11, overflow: 'hidden' }}>
             {jornada.map((linha, idx) => (
               <div key={linha.dia_semana}
@@ -279,9 +302,9 @@ function ModalProfissional({
                   gap: celular ? 8 : 12, padding: celular ? '11px 12px' : '9px 14px',
                   borderBottom: idx < 6 ? '1px solid #EDF2F4' : 'none', background: linha.ativo ? '#fff' : '#F7FAFB', flexWrap: 'wrap',
                 }}>
-                <div style={{ display: 'flex', alignItems: 'center', gap: 9, minWidth: 130 }}>
+                <div style={{ display: 'flex', alignItems: 'center', gap: 9, minWidth: celular ? undefined : 130 }}>
                   {/* No celular a chave cresce para caber o dedo. */}
-                  <button onClick={() => atualizarDia(linha.dia_semana, 'ativo', !linha.ativo)}
+                  <button onClick={() => alternarDia(linha)}
                     style={{ width: celular ? 44 : 36, height: celular ? 26 : 20, borderRadius: celular ? 13 : 10, background: linha.ativo ? MARCA : '#DCE6EA', border: 'none', cursor: 'pointer', position: 'relative', transition: 'background 0.2s', flexShrink: 0, padding: 0 }}>
                     <div style={{
                       width: celular ? 20 : 14, height: celular ? 20 : 14, borderRadius: '50%', background: '#fff', position: 'absolute', top: 3,
@@ -290,14 +313,28 @@ function ModalProfissional({
                   </button>
                   <span style={{ fontSize: 13, fontWeight: 600, color: linha.ativo ? '#16232B' : '#6B818C' }}>{NOMES_DIAS[linha.dia_semana]}</span>
                 </div>
-                <div style={{ display: 'flex', alignItems: 'center', gap: 7 }}>
-                  <input type="time" value={linha.hora_inicio} disabled={!linha.ativo}
-                    onChange={(e) => atualizarDia(linha.dia_semana, 'hora_inicio', e.target.value)}
-                    style={{ ...timeInputStyle, opacity: linha.ativo ? 1 : 0.4, ...(celular && { flex: 1, minWidth: 0, padding: '8px 9px' }) }} />
-                  <span style={{ color: '#6B818C', fontSize: 12.5 }}>até</span>
-                  <input type="time" value={linha.hora_fim} disabled={!linha.ativo}
-                    onChange={(e) => atualizarDia(linha.dia_semana, 'hora_fim', e.target.value)}
-                    style={{ ...timeInputStyle, opacity: linha.ativo ? 1 : 0.4, ...(celular && { flex: 1, minWidth: 0, padding: '8px 9px' }) }} />
+                <div style={{ display: 'flex', flexDirection: 'column', gap: 7, flex: celular ? '1 1 100%' : 1 }}>
+                  {linha.faixas.map((faixa, faixaIdx) => (
+                    <div key={faixaIdx} style={{ display: 'flex', alignItems: 'center', gap: 7 }}>
+                      <input type="time" value={faixa.hora_inicio} disabled={!linha.ativo}
+                        onChange={(e) => atualizarFaixa(linha.dia_semana, faixaIdx, 'hora_inicio', e.target.value)}
+                        style={{ ...timeInputStyle, opacity: linha.ativo ? 1 : 0.4, ...(celular && { flex: 1, minWidth: 0, padding: '8px 9px' }) }} />
+                      <span style={{ color: '#6B818C', fontSize: 12.5 }}>até</span>
+                      <input type="time" value={faixa.hora_fim} disabled={!linha.ativo}
+                        onChange={(e) => atualizarFaixa(linha.dia_semana, faixaIdx, 'hora_fim', e.target.value)}
+                        style={{ ...timeInputStyle, opacity: linha.ativo ? 1 : 0.4, ...(celular && { flex: 1, minWidth: 0, padding: '8px 9px' }) }} />
+                      <button onClick={() => {
+                        const faixas = linha.faixas.filter((_, i) => i !== faixaIdx)
+                        atualizarDia(linha.dia_semana, 'faixas', faixas)
+                        if (!faixas.length) atualizarDia(linha.dia_semana, 'ativo', false)
+                      }} title="Remover faixa" aria-label="Remover faixa" style={{ border: 'none', background: 'transparent', color: '#6B818C', cursor: 'pointer', padding: 4, display: 'flex' }}>
+                        <X size={15} />
+                      </button>
+                    </div>
+                  ))}
+                  <button onClick={() => adicionarFaixa(linha)} style={{ alignSelf: 'flex-start', display: 'flex', alignItems: 'center', gap: 4, border: 'none', background: 'transparent', color: MARCA, padding: '3px 0', cursor: 'pointer', fontFamily: "'Plus Jakarta Sans', sans-serif", fontSize: 12.5, fontWeight: 600 }}>
+                    <Plus size={14} /> Adicionar faixa
+                  </button>
                 </div>
               </div>
             ))}
@@ -412,9 +449,13 @@ export default function Profissionais() {
         return {
           profissional: prof,
           jornada: JORNADA_PADRAO.map((padrao) => {
-            const salvo = doProfissional.find((h) => h.dia_semana === padrao.dia_semana)
-            return salvo
-              ? { dia_semana: salvo.dia_semana, hora_inicio: salvo.hora_inicio.slice(0, 5), hora_fim: salvo.hora_fim.slice(0, 5), ativo: salvo.ativo }
+            const salvos = doProfissional.filter((h) => h.dia_semana === padrao.dia_semana)
+            return salvos.length
+              ? {
+                  dia_semana: padrao.dia_semana,
+                  faixas: salvos.map((h) => ({ hora_inicio: h.hora_inicio.slice(0, 5), hora_fim: h.hora_fim.slice(0, 5) })),
+                  ativo: salvos.some((h) => h.ativo),
+                }
               : { ...padrao, ativo: false }
           }),
           servicos: (mapa.get(prof.id) ?? []).map((s) => s.id),

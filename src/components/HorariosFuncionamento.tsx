@@ -1,5 +1,5 @@
 import React, { useEffect, useState } from 'react'
-import { Save, Check } from 'lucide-react'
+import { Save, Check, Plus, X } from 'lucide-react'
 import { supabase } from '../lib/supabase'
 import type { HorarioComercial } from '../types'
 import { useAgente } from '../lib/agente'
@@ -51,11 +51,14 @@ function SaveButton({ onClick, saving, saved }: { onClick: () => void; saving: b
   )
 }
 
-interface HorarioRow {
-  dbId: string | null   // null if not yet in DB
-  dia_semana: number
+interface FaixaHorario {
   hora_inicio: string
   hora_fim: string
+}
+
+interface HorarioRow {
+  dia_semana: number
+  faixas: FaixaHorario[]
   ativo: boolean
   saving: boolean
   saved: boolean
@@ -163,37 +166,63 @@ export default function HorariosFuncionamento({ onSalvo }: { onSalvo?: () => voi
   const bolinha = trilho.altura - 6
   const [rows, setRows] = useState<HorarioRow[]>(
     Array.from({ length: 7 }, (_, i) => ({
-      dbId: null, dia_semana: i, hora_inicio: '08:00', hora_fim: '18:00', ativo: i >= 1 && i <= 5, saving: false, saved: false, error: '',
+      dia_semana: i, faixas: [{ hora_inicio: '08:00', hora_fim: '18:00' }], ativo: i >= 1 && i <= 5, saving: false, saved: false, error: '',
     }))
   )
 
   useEffect(() => {
     supabase.from('horario_comercial').select('*').then(({ data }) => {
       if (!data || data.length === 0) return
-      setRows((prev) =>
-        prev.map((r) => {
-          const db = (data as HorarioComercial[]).find((d) => d.dia_semana === r.dia_semana)
-          if (!db) return r
-          return { ...r, dbId: db.id, hora_inicio: db.hora_inicio.slice(0, 5), hora_fim: db.hora_fim.slice(0, 5), ativo: db.ativo }
-        })
-      )
+      setRows((prev) => prev.map((r) => {
+        const doDia = (data as HorarioComercial[]).filter((d) => d.dia_semana === r.dia_semana)
+        if (!doDia.length) return r
+        return {
+          ...r,
+          ativo: doDia.some((d) => d.ativo),
+          faixas: doDia.map((d) => ({ hora_inicio: d.hora_inicio.slice(0, 5), hora_fim: d.hora_fim.slice(0, 5) })),
+        }
+      }))
     })
   }, [])
 
   const update = <K extends keyof HorarioRow>(dia: number, field: K, value: HorarioRow[K]) =>
     setRows((prev) => prev.map((r) => r.dia_semana === dia ? { ...r, [field]: value } : r))
 
+  const updateFaixa = (dia: number, indice: number, campo: keyof FaixaHorario, valor: string) =>
+    setRows((prev) => prev.map((r) => r.dia_semana === dia
+      ? { ...r, faixas: r.faixas.map((f, i) => i === indice ? { ...f, [campo]: valor } : f) }
+      : r))
+
+  const alternarDia = (row: HorarioRow) => {
+    const ativo = !row.ativo
+    update(row.dia_semana, 'ativo', ativo)
+    if (ativo && row.faixas.length === 0) {
+      update(row.dia_semana, 'faixas', [{ hora_inicio: '', hora_fim: '' }])
+    }
+  }
+
+  const adicionarFaixa = (row: HorarioRow) => {
+    update(row.dia_semana, 'ativo', true)
+    update(row.dia_semana, 'faixas', [...row.faixas, { hora_inicio: '', hora_fim: '' }])
+  }
+
   const handleSave = async (row: HorarioRow) => {
     update(row.dia_semana, 'saving', true)
     update(row.dia_semana, 'error', '')
-    if (row.dbId) {
-      const { error } = await supabase.from('horario_comercial').update({ hora_inicio: row.hora_inicio, hora_fim: row.hora_fim, ativo: row.ativo }).eq('id', row.dbId)
-      if (error) { update(row.dia_semana, 'saving', false); update(row.dia_semana, 'error', 'Erro ao salvar. Tente novamente.'); return }
-    } else {
-      const { data, error } = await supabase.from('horario_comercial').insert({ dia_semana: row.dia_semana, hora_inicio: row.hora_inicio, hora_fim: row.hora_fim, ativo: row.ativo }).select().single()
-      if (error) { update(row.dia_semana, 'saving', false); update(row.dia_semana, 'error', 'Erro ao salvar. Tente novamente.'); return }
-      if (data) update(row.dia_semana, 'dbId', (data as HorarioComercial).id)
+    const ordenadas = [...row.faixas].sort((a, b) => a.hora_inicio.localeCompare(b.hora_inicio))
+    const invalida = ordenadas.some((f) => !f.hora_inicio || !f.hora_fim || f.hora_fim <= f.hora_inicio)
+    const sobreposta = ordenadas.some((f, i) => i > 0 && f.hora_inicio < ordenadas[i - 1].hora_fim)
+    if ((row.ativo && !ordenadas.length) || invalida || sobreposta) {
+      update(row.dia_semana, 'saving', false)
+      update(row.dia_semana, 'error', 'Confira as faixas: preencha os horários, deixe o fim depois do início e não sobreponha intervalos.')
+      return
     }
+    const { error } = await supabase.rpc('horario_comercial_salvar', {
+      p_dia_semana: row.dia_semana,
+      p_ativo: row.ativo,
+      p_faixas: ordenadas,
+    })
+    if (error) { update(row.dia_semana, 'saving', false); update(row.dia_semana, 'error', 'Erro ao salvar. Tente novamente.'); return }
     update(row.dia_semana, 'saving', false)
     update(row.dia_semana, 'saved', true)
     setTimeout(() => update(row.dia_semana, 'saved', false), 2000)
@@ -207,7 +236,7 @@ export default function HorariosFuncionamento({ onSalvo }: { onSalvo?: () => voi
 
   return (
     <>
-      {/* Antes da grade, de propósito: ela diz "08:00 às 18:00", e é o fuso
+      {/* Antes da grade, de propósito: ela diz "08:00 às 18:00", e o fuso
           que responde "de onde". */}
       <CartaoFusoHorario />
 
@@ -220,37 +249,42 @@ export default function HorariosFuncionamento({ onSalvo }: { onSalvo?: () => voi
           jornada dele, em Profissionais.
         </div>
       </div>
-      {/* NO CELULAR, CADA DIA É UM BLOCO DE DUAS LINHAS.
-
-          Em cima o dia e o "Salvar"; embaixo o "das ... até ...", dividindo a
-          largura. Deixado por conta da quebra, cada dia virava três linhas
-          tortas — o salvar sozinho na última, longe do dia que ele salva. Só
-          `order` e largura: a ordem no código é a mesma do computador. */}
       {rows.map((row, idx) => (
         <React.Fragment key={row.dia_semana}>
-          <div style={{ display: 'flex', alignItems: 'center', gap: celular ? '10px 12px' : 16, padding: celular ? '12px 16px' : '14px 24px', borderBottom: (idx < 6 && !row.error) ? '1px solid #EDF2F4' : 'none', flexWrap: 'wrap', background: row.ativo ? '#fff' : '#F7FAFB', transition: 'background 0.15s' }}>
+          <div style={{ display: 'flex', alignItems: celular ? 'stretch' : 'center', gap: celular ? 10 : 16, padding: celular ? '12px 16px' : '14px 24px', borderBottom: (idx < 6 && !row.error) ? '1px solid #EDF2F4' : 'none', flexWrap: 'wrap', background: row.ativo ? '#fff' : '#F7FAFB', transition: 'background 0.15s' }}>
             {/* Toggle */}
-            <div style={{ display: 'flex', alignItems: 'center', gap: 10, minWidth: 160, flex: celular ? 1 : undefined }}>
-              <button onClick={() => update(row.dia_semana, 'ativo', !row.ativo)}
+            <div style={{ display: 'flex', alignItems: 'center', gap: 10, minWidth: celular ? undefined : 160, flex: celular ? 1 : undefined }}>
+              <button onClick={() => alternarDia(row)}
                 style={{ width: trilho.largura, height: trilho.altura, borderRadius: trilho.altura / 2, background: row.ativo ? MARCA : '#DCE6EA', border: 'none', cursor: 'pointer', position: 'relative', transition: 'background 0.2s', flexShrink: 0 }}>
                 <div style={{ width: bolinha, height: bolinha, borderRadius: '50%', background: '#fff', position: 'absolute', top: 3, left: row.ativo ? trilho.largura - bolinha - 3 : 3, transition: 'left 0.2s', boxShadow: '0 1px 3px rgba(0,0,0,0.2)' }} />
               </button>
               <span style={{ fontSize: 13.5, fontWeight: 600, color: row.ativo ? '#16232B' : '#6B818C' }}>{DAY_NAMES[row.dia_semana]}</span>
             </div>
 
-            {/* Time inputs */}
-            <div style={{ display: 'flex', alignItems: 'center', gap: 8, flex: celular ? '1 1 100%' : 1, order: celular ? 1 : undefined }}>
-              <input type="time" value={row.hora_inicio} disabled={!row.ativo}
-                onChange={(e) => update(row.dia_semana, 'hora_inicio', e.target.value)}
-                style={{ ...timeInput, ...(celular ? { flex: 1, minWidth: 0 } : {}), opacity: row.ativo ? 1 : 0.4, cursor: row.ativo ? 'pointer' : 'not-allowed' }}
-                onFocus={(e) => row.ativo && (e.target.style.borderColor = MARCA)}
-                onBlur={(e) => (e.target.style.borderColor = '#DCE6EA')} />
-              <span style={{ color: '#6B818C', fontSize: 13 }}>até</span>
-              <input type="time" value={row.hora_fim} disabled={!row.ativo}
-                onChange={(e) => update(row.dia_semana, 'hora_fim', e.target.value)}
-                style={{ ...timeInput, ...(celular ? { flex: 1, minWidth: 0 } : {}), opacity: row.ativo ? 1 : 0.4, cursor: row.ativo ? 'pointer' : 'not-allowed' }}
-                onFocus={(e) => row.ativo && (e.target.style.borderColor = MARCA)}
-                onBlur={(e) => (e.target.style.borderColor = '#DCE6EA')} />
+            <div style={{ display: 'flex', flexDirection: 'column', gap: 7, flex: celular ? '1 1 100%' : 1 }}>
+              {row.faixas.map((faixa, faixaIdx) => (
+                <div key={faixaIdx} style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
+                  <input type="time" value={faixa.hora_inicio} disabled={!row.ativo}
+                    onChange={(e) => updateFaixa(row.dia_semana, faixaIdx, 'hora_inicio', e.target.value)}
+                    style={{ ...timeInput, ...(celular ? { flex: 1, minWidth: 0 } : {}), opacity: row.ativo ? 1 : 0.4, cursor: row.ativo ? 'pointer' : 'not-allowed' }}
+                    onFocus={(e) => row.ativo && (e.target.style.borderColor = MARCA)} onBlur={(e) => (e.target.style.borderColor = '#DCE6EA')} />
+                  <span style={{ color: '#6B818C', fontSize: 13 }}>até</span>
+                  <input type="time" value={faixa.hora_fim} disabled={!row.ativo}
+                    onChange={(e) => updateFaixa(row.dia_semana, faixaIdx, 'hora_fim', e.target.value)}
+                    style={{ ...timeInput, ...(celular ? { flex: 1, minWidth: 0 } : {}), opacity: row.ativo ? 1 : 0.4, cursor: row.ativo ? 'pointer' : 'not-allowed' }}
+                    onFocus={(e) => row.ativo && (e.target.style.borderColor = MARCA)} onBlur={(e) => (e.target.style.borderColor = '#DCE6EA')} />
+                  <button onClick={() => {
+                    const faixas = row.faixas.filter((_, i) => i !== faixaIdx)
+                    update(row.dia_semana, 'faixas', faixas)
+                    if (!faixas.length) update(row.dia_semana, 'ativo', false)
+                  }} title="Remover faixa" aria-label="Remover faixa" style={{ border: 'none', background: 'transparent', color: '#6B818C', cursor: 'pointer', padding: 4, display: 'flex' }}>
+                    <X size={15} />
+                  </button>
+                </div>
+              ))}
+              <button onClick={() => adicionarFaixa(row)} style={{ alignSelf: 'flex-start', display: 'flex', alignItems: 'center', gap: 4, border: 'none', background: 'transparent', color: MARCA, padding: '3px 0', cursor: 'pointer', fontFamily: "'Plus Jakarta Sans', sans-serif", fontSize: 12.5, fontWeight: 600 }}>
+                <Plus size={14} /> Adicionar faixa
+              </button>
             </div>
 
             {/* Save button */}

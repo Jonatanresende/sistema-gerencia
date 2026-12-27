@@ -806,23 +806,45 @@ onde a tela avisa qual campo é cobrado em toda conversa e qual não é.
 
 ## 8. O prompt
 
-**O prompt vive em [`prompt.md`](prompt.md), nesta pasta** — e é o
-**genérico**, que serve a qualquer ramo.
+**O prompt vive em [`prompt.md`](prompt.md), nesta pasta**. Ele está adaptado
+para conversar com donos e gestores de clínicas odontológicas que podem
+contratar os serviços do Jonathan Resende.
+
+### Adaptação atual: diagnóstico para clínicas
+
+A Lia conversa com donos e gestores, entende como a clínica atrai e atende
+pacientes e convida para um diagnóstico online de 20 minutos, sem custo. Ela
+não fala preço nem prazo, não cita clientes ou resultados e confirma que é IA
+quando perguntam. Se a pessoa é paciente procurando atendimento, explica que
+este número não é de uma clínica e encerra sem agendar.
+
+O catálogo da instalação deve ter `Diagnóstico online` como porta de entrada,
+com duração de 20 minutos e valor zero. Os serviços oferecidos como assunto do
+diagnóstico são Site, Landing page, Atendente no WhatsApp, Confirmação e
+lembretes, Follow-up e reativação e Organização de contatos; todos passam pela
+porta de entrada e ficam sem preço. Cadastre apenas os serviços que o Jonathan
+realmente oferece. O profissional Jonathan precisa ter a jornada real dos
+diagnósticos cadastrada para a ferramenta de agenda poder oferecer horários.
+
+O texto do prompt não substitui essa configuração do banco: `{{SERVICOS}}`,
+`{{PROFISSIONAIS}}` e `{{INFORMACOES_EMPRESA}}` continuam vindo das telas e das
+views. Antes de publicar, confira esses dados, o fuso, `nome_agente = 'Lia'` e
+que `configuracoes_agente.prompt` está `null`; um prompt salvo no banco tem
+precedência sobre o arquivo versionado. A validação do contrato e a publicação
+são feitas com `npm run agente:deploy`. Faça a conversa de teste com o modo
+teste ligado, incluindo perguntas sobre preço, identidade de IA e pedido de
+consulta como paciente.
 
 > **As histórias desta seção aconteceram numa clínica odontológica**, onde o
-> sistema nasceu, e por isso falam de dentista, paciente e consulta. As regras
-> que elas criaram estão nos **dois** prompts: no de clínica, que atendeu em
-> produção e hoje mora em
-> [`kits/clinica-odontologica/prompt.md`](../kits/clinica-odontologica/prompt.md),
-> com as palavras de lá; e no genérico, com as de qualquer ramo.
+> sistema nasceu, e por isso falam de dentista, paciente e consulta. Elas
+> explicam as regras que continuam no prompt atual, adaptadas ao atendimento
+> comercial do Jonathan. O prompt da clínica que atendeu em produção continua
+> em [`kits/clinica-odontologica/prompt.md`](../kits/clinica-odontologica/prompt.md).
 >
-> **O genérico foi escrito a partir do de clínica, em 11/09/2026, sem tirar
-> regra.** As 33 seções e subseções são as mesmas, na mesma ordem. O que é só
-> de saúde ficou no kit: diagnóstico, urgência como dor e sangramento, foto de
-> boca. No genérico, cada uma virou a regra equivalente de qualquer ramo:
-> "nunca avalie o caso da pessoa", "urgência é alguém machucado ou em risco",
-> "foto fora do assunto". Ele tem só quatro linhas a mais — duas delas no
-> Preço —, e cada uma existe porque o ramo genérico precisa:
+> **Histórico da versão genérica, de 11/09/2026.** Ela foi escrita a partir do
+> prompt de clínica sem tirar as regras de atendimento. As seções e os
+> marcadores do contrato continuam iguais; o texto atual adapta o fluxo e as
+> regras comerciais para o diagnóstico oferecido pelo Jonathan.
 >
 > | Onde | A linha | Por quê |
 > |---|---|---|
@@ -895,15 +917,15 @@ Letícia na mensagem seguinte.** Sem deploy, sem editar prompt.
 > substituição vai para o modelo como texto cru — e ele vai tratar
 > `{{SERVICOS}}` como se fosse o catálogo.
 
-### Fica igual
+### O que permanece do contrato
 
-- A identidade da Letícia e o tom de voz — incluindo a regra de **não repetir o
-  nome da pessoa**, que é o detalhe que mais separa agente bom de robô
+- Os nove títulos de seção, os seis marcadores e as nove ferramentas
+- A ficha é atualizada quando a conversa revela algo novo
 - O limite de **50 palavras** por resposta
-- Tentar agendar até **três vezes** antes de encerrar
-- Verificar o horário antes de confirmar, nunca marcar direto
+- A disponibilidade é consultada antes de marcar, e a confirmação usa o retorno
+  da ferramenta
 
-### Muda
+### Histórico da adaptação original (11/09/2026)
 
 | Antes | Agora | Motivo |
 |---|---|---|
@@ -915,7 +937,7 @@ Letícia na mensagem seguinte.** Sem deploy, sem editar prompt.
 | "informações do estúdio" | "informações da clínica" | Sobra de outro negócio — o agente repetiria isso com o paciente |
 | Um bloco de 50 palavras | Dois ou três balões curtos | É como gente escreve no WhatsApp |
 
-### Faltava
+### O que faltava na adaptação original (11/09/2026)
 
 - **Foto** — o prompt dizia que recebia imagem, mas não dizia o que fazer. Regra
   dura: acolhe e **nunca avalia o caso**. O fim da resposta depende da ficha
